@@ -21,14 +21,15 @@ function apiUrl(path) {
 }
 
 async function requestApi(path, options = {}) {
-  const res = await fetch(apiUrl(path), options);
+  const url = apiUrl(path);
+  const res = await fetch(url, options);
   let data = {};
   try {
     data = await res.json();
   } catch {
     // GitHub Pages 的 404 頁面不一定是 JSON，交給呼叫端切換靜態模式。
   }
-  if (!res.ok) throw new Error(data.message || `API 回應 ${res.status}`);
+  if (!res.ok) throw new Error(data.message || `API 回應 ${res.status}：${url}`);
   return data;
 }
 

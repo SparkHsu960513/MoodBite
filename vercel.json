@@ -1,18 +1,11 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "cleanUrls": true,
+  "outputDirectory": "public",
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "/api/index.py?route=/api/:path*"
-    },
-    {
-      "source": "/",
-      "destination": "/public/index.html"
-    },
-    {
-      "source": "/:path*",
-      "destination": "/public/:path*"
+      "destination": "/api?route=/api/:path*"
     }
   ]
 }
