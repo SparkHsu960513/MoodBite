@@ -13,12 +13,15 @@
 # ==============================================================================
 # ★ API KEY 與服務設定區（請直接將你的金鑰貼在下方雙引號內）
 # ★ 安全保證：此檔案只在後端執行，金鑰絕對不會暴露給前端瀏覽器！
-# ★ 已移除 Google Maps / Places API；現在只需要填入 GEMINI_API_KEY 即可！
+# ★ 已移除 Google Maps / Places API；現在只需要設定 GEMINI_KEY 即可！
 # ★ 若暫時留空，系統會自動啟用內建「台灣在地飲食規則備援」供完整體驗。
 # ==============================================================================
 
 # 1. Google Gemini API 金鑰（用於依天氣與心情推薦具體台灣料理）
 #    申請位置：Google AI Studio (https://aistudio.google.com/apikey)
+#    Vercel 請設定 Environment Variable：GEMINI_KEY
+GEMINI_KEY = ""
+# 舊名稱保留給本機舊設定使用；程式會優先讀取 GEMINI_KEY。
 GEMINI_API_KEY = ""
 
 # 2. Gemini 模型名稱（可依你帳號權限更改，如 gemini-2.5-flash 或 gemini-2.0-flash）
@@ -98,6 +101,11 @@ import uuid
 def _cfg(name: str, default: str) -> str:
     env_val = os.environ.get(name, "").strip()
     return env_val if env_val else (default or "").strip()
+
+
+def gemini_api_key() -> str:
+    """讀取 Gemini 金鑰；Vercel 使用 GEMINI_KEY，舊設定仍相容。"""
+    return _cfg("GEMINI_KEY", GEMINI_KEY) or _cfg("GEMINI_API_KEY", GEMINI_API_KEY)
 
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -865,7 +873,7 @@ class DiningRequestHandler(BaseHTTPRequestHandler):
                     "status": "ok",
                     "integrations": {
                         "open_meteo": True,
-                        "gemini": bool(_cfg("GEMINI_API_KEY", GEMINI_API_KEY)),
+                        "gemini": bool(gemini_api_key()),
                         "gemini_model": _cfg("GEMINI_MODEL", GEMINI_MODEL),
                         "database": db_mode,
                     },
@@ -1009,7 +1017,7 @@ class DiningRequestHandler(BaseHTTPRequestHandler):
         recent_dishes = [l["place_name"] for l in logs]
 
         # 3. 呼叫 Gemini（若未填金鑰或失敗則自動退回台灣在地規則備援）
-        gemini_key = _cfg("GEMINI_API_KEY", GEMINI_API_KEY)
+        gemini_key = gemini_api_key()
         gemini_model = _cfg("GEMINI_MODEL", GEMINI_MODEL)
         notes: list[str] = []
         source = "rule-fallback"
@@ -1036,7 +1044,7 @@ class DiningRequestHandler(BaseHTTPRequestHandler):
                     shuffle_seed=shuffle_seed,
                 )
         else:
-            notes.append("尚未在 server.py 填入 GEMINI_API_KEY，目前顯示內建台灣在地規則備援。")
+            notes.append("尚未設定 GEMINI_KEY，目前顯示內建台灣在地規則備援。")
             ai_res = fallback_dishes_by_rules(
                 weather=weather,
                 survey=survey,
@@ -1098,7 +1106,7 @@ def main() -> None:
     print(f"  開啟網址：http://{host}:{port}")
     print("-" * 64)
     print("  Open-Meteo 即時氣象 ：啟用（免 API Key）")
-    print(f"  Gemini AI 推薦      ：{'已設定 (' + _cfg('GEMINI_MODEL', GEMINI_MODEL) + ')' if _cfg('GEMINI_API_KEY', GEMINI_API_KEY) else '未設定（使用台灣在地規則備援）'}")
+    print(f"  Gemini AI 推薦      ：{'已設定 (' + _cfg('GEMINI_MODEL', GEMINI_MODEL) + ')' if gemini_api_key() else '未設定（使用台灣在地規則備援）'}")
     print(f"  資料庫模式          ：{'Supabase 雲端 DB' if (_cfg('SUPABASE_URL', SUPABASE_URL) and _cfg('SUPABASE_SERVICE_ROLE_KEY', SUPABASE_SERVICE_ROLE_KEY)) else '本地 SQLite (data/dining.db)'}")
     print("=" * 64)
     try:

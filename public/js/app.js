@@ -3,8 +3,55 @@
  * 流程：歡迎畫面（不問名字）→ 4 題純標題問答 → 背景靜默抓取即時天氣並送交 Gemini → 左右滑動推薦小卡
  */
 import { WeatherScene, isMoodDark } from './weatherScene.js';
+import { fetchWeatherDirect, recommendOffline } from './staticFallback.js';
 
 const DEFAULT_COORDS = { label: '台北', lat: 25.033964, lng: 121.564468 };
+const API_BASE = String(window.MOODBITE_API_BASE || '').replace(/\/$/, '');
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '0.0.0.0', '[::1]']);
+const USE_BACKEND = Boolean(API_BASE)
+  || LOCAL_HOSTS.has(window.location.hostname)
+  || window.location.hostname.endsWith('.vercel.app');
+const STORAGE_KEYS = {
+  preferences: 'moodbite_preferences',
+  diningLogs: 'moodbite_dining_logs',
+};
+
+function apiUrl(path) {
+  return `${API_BASE}${path}`;
+}
+
+async function requestApi(path, options = {}) {
+  const res = await fetch(apiUrl(path), options);
+  let data = {};
+  try {
+    data = await res.json();
+  } catch {
+    // GitHub Pages 的 404 頁面不一定是 JSON，交給呼叫端切換靜態模式。
+  }
+  if (!res.ok) throw new Error(data.message || `API 回應 ${res.status}`);
+  return data;
+}
+
+function readLocalList(key) {
+  try {
+    const value = JSON.parse(localStorage.getItem(key) || '[]');
+    return Array.isArray(value) ? value : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalList(key, value) {
+  localStorage.setItem(key, JSON.stringify(value));
+}
+
+function getLocalPreferences() {
+  return readLocalList(STORAGE_KEYS.preferences);
+}
+
+function getLocalDiningLogs() {
+  return readLocalList(STORAGE_KEYS.diningLogs);
+}
 
 // 問答題目（只保留大標題問題＋簡潔選項，無小標贅述）
 const QUIZ_STEPS = [
@@ -129,15 +176,12 @@ function requestGeolocationSilent() {
 
 async function fetchWeatherSilent(lat, lng) {
   try {
-    const res = await fetch(`/api/weather?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}`);
-    if (!res.ok) return;
-    const data = await res.json();
-    if (data.weather) {
-      state.weather = data.weather;
-      applyThemeMood(data.weather.mood || 'sunny');
-    }
+    const query = `/api/weather?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}`;
+    const data = USE_BACKEND ? await requestApi(query) : { weather: await fetchWeatherDirect(lat, lng) };
+    state.weather = data.weather;
+    applyThemeMood(data.weather.mood || 'sunny');
   } catch {
-    // 靜默忽略
+    // 靜默忽略；Open-Meteo 函式本身也有離線備援值。
   }
 }
 
@@ -178,20 +222,22 @@ function bindUIEvents() {
 }
 
 async function startSession() {
-  try {
-    const res = await fetch('/api/session', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ user_id: state.userId }),
-    });
-    if (res.ok) {
-      const data = await res.json();
+  if (USE_BACKEND) {
+    try {
+      const data = await requestApi('/api/session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ user_id: state.userId }),
+      });
       state.userId = data.user.id;
       state.preferences = data.preferences || [];
       localStorage.setItem('moodbite_user_id', state.userId);
+    } catch {
+      // 本機後端暫時不可用時，仍可使用瀏覽器靜態模式。
+      state.preferences = getLocalPreferences();
     }
-  } catch {
-    // 離線也不阻斷進入
+  } else {
+    state.preferences = getLocalPreferences();
   }
 
   $('welcomeScreen').classList.add('hidden');
@@ -308,22 +354,37 @@ async function submitSurvey() {
   showStage('loading');
 
   try {
-    const res = await fetch('/api/recommend', {
+    const payload = {
+      user_id: state.userId,
+      lat: state.coords.lat,
+      lng: state.coords.lng,
+      shuffle_seed: state.shuffleSeed,
+      survey: {
+        ...state.survey,
+        location_label: state.coords.label,
+      },
+    };
+    let data;
+    if (USE_BACKEND) {
+      data = await requestApi('/api/recommend', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        user_id: state.userId,
-        lat: state.coords.lat,
-        lng: state.coords.lng,
-        shuffle_seed: state.shuffleSeed,
-        survey: {
-          ...state.survey,
-          location_label: state.coords.label,
-        },
-      }),
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.message || '請求失敗');
+      body: JSON.stringify(payload),
+      });
+    } else {
+      if (!state.weather) state.weather = await fetchWeatherDirect(state.coords.lat, state.coords.lng);
+      const logs = getLocalDiningLogs();
+      data = {
+        ...recommendOffline(
+          state.weather,
+          payload.survey,
+          logs.map((log) => log.place_name),
+          getLocalPreferences().filter((pref) => pref.status === 'blacklist').map((pref) => pref.place_name),
+          state.shuffleSeed,
+        ),
+        weather: state.weather,
+      };
+    }
 
     if (data.weather) {
       state.weather = data.weather;
@@ -483,8 +544,23 @@ function bindCarouselEvents() {
 // 紀錄與收藏
 // ============================================================================
 async function handleLogDish(rec) {
+  if (!USE_BACKEND) {
+    const logs = getLocalDiningLogs();
+    logs.unshift({
+      id: `local_${Date.now()}`,
+      user_id: state.userId,
+      place_id: `dish_${rec.dish_name}`,
+      place_name: rec.dish_name,
+      rating: 5,
+      tag: rec.category,
+      eaten_at: new Date().toISOString(),
+    });
+    writeLocalList(STORAGE_KEYS.diningLogs, logs.slice(0, 50));
+    showToast(`已記錄「${rec.dish_name}」`);
+    return;
+  }
   try {
-    const res = await fetch('/api/dining-logs', {
+    const data = await requestApi('/api/dining-logs', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -495,7 +571,6 @@ async function handleLogDish(rec) {
         tag: rec.category,
       }),
     });
-    if (!res.ok) throw new Error();
     showToast(`已記錄「${rec.dish_name}」`);
   } catch {
     showToast('記錄失敗');
@@ -504,14 +579,31 @@ async function handleLogDish(rec) {
 
 async function handleDishPref(rec, status) {
   const pid = `dish_${rec.dish_name}`;
+  if (!USE_BACKEND) {
+    let preferences = getLocalPreferences().filter((pref) => pref.place_id !== pid);
+    if (status !== 'remove') {
+      preferences.unshift({
+        id: `local_${Date.now()}`,
+        user_id: state.userId,
+        place_id: pid,
+        place_name: rec.dish_name,
+        status,
+        updated_at: new Date().toISOString(),
+      });
+    }
+    writeLocalList(STORAGE_KEYS.preferences, preferences);
+    state.preferences = preferences;
+    showToast(status === 'remove' ? `已取消收藏「${rec.dish_name}」` : `已收藏「${rec.dish_name}」`);
+    renderResults();
+    return;
+  }
   try {
     if (status === 'remove') {
-      const res = await fetch(`/api/preferences/${encodeURIComponent(state.userId)}/${encodeURIComponent(pid)}`, { method: 'DELETE' });
-      const data = await res.json();
+      const data = await requestApi(`/api/preferences/${encodeURIComponent(state.userId)}/${encodeURIComponent(pid)}`, { method: 'DELETE' });
       state.preferences = data.preferences || [];
       showToast(`已取消收藏「${rec.dish_name}」`);
     } else {
-      const res = await fetch('/api/preferences', {
+      const data = await requestApi('/api/preferences', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -521,7 +613,6 @@ async function handleDishPref(rec, status) {
           status,
         }),
       });
-      const data = await res.json();
       state.preferences = data.preferences || [];
       showToast(`已收藏「${rec.dish_name}」`);
     }

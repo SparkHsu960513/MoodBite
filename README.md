@@ -7,11 +7,11 @@
 
 ## ★ API Key 要放哪裡？
 
-打開 [server.py](file:///C:/SharedFiles/Spark/跨領域媒材整合程式設計/Final/server.py#L19-L30)，在最上方的設定區貼上即可（**不會暴露給前端瀏覽器**）：
+部署到 Vercel 時，請在 Vercel Project Settings → Environment Variables 設定 `GEMINI_KEY`（**不要把金鑰寫進前端檔案或 commit 到 GitHub**）。本機測試也可以設定環境變數 `GEMINI_KEY`，或填入 [server.py](file:///C:/SharedFiles/Spark/跨領域媒材整合程式設計/Final/server.py#L19-L32) 最上方的設定區：
 
 ```python
 # 唯一需要填寫的金鑰（留空時自動使用內建台灣在地飲食規則備援）
-GEMINI_API_KEY = ""
+GEMINI_KEY = ""
 GEMINI_MODEL = "gemini-2.5-flash"
 
 # 選填：Supabase 雲端資料庫（留空自動使用本地 SQLite）
@@ -55,3 +55,26 @@ SUPABASE_SERVICE_ROLE_KEY = ""
   - `public/js/weatherScene.js`：Three.js 7 種天氣 3D 空間背景引擎（含離線 2D 視差備援）
   - `public/js/app.js`：問答收集、拖曳/滑動/方向鍵卡片切換、收藏與避雷紀錄
   - `tests/test_server.py`：單元與整合測試
+
+---
+
+## 部署到 Vercel
+
+這個專案已經附上 `vercel.json` 與 `api/index.py`：
+
+- `public/` 會作為網站前端
+- `api/index.py` 會把 `/api/*` 轉成 Vercel Python Serverless Function
+- 本機開發仍然使用 `server.py`，不需要改啟動方式
+
+在 Vercel 匯入 GitHub Repository 後，建議設定以下 Environment Variables：
+
+```text
+GEMINI_KEY=你的 Gemini 金鑰
+GEMINI_MODEL=gemini-2.5-flash
+SUPABASE_URL=你的 Supabase URL
+SUPABASE_SERVICE_ROLE_KEY=你的 Supabase Service Role Key
+```
+
+Vercel Function 的本地 SQLite 不是永久儲存，正式部署建議填入 Supabase 兩個變數。沒有設定 Gemini 或 Supabase 時，網站仍會使用內建推薦規則與瀏覽器本地資料備援。
+
+如果之後使用自訂網域，請在 `public/config.js` 將 `MOODBITE_API_BASE` 設為網站自己的完整網址，例如 `window.MOODBITE_API_BASE = window.location.origin;`，讓前端明確使用 Vercel API。
