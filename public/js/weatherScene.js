@@ -1,25 +1,25 @@
 /**
- * 溫暖五彩 3D 空間天氣背景引擎（Three.js + 離線 2D 視差備援）
+ * 低彩度天氣背景引擎（Three.js + 離線 2D 視差備援）
  * 支援 7 種環境：sunny / cloudy / rainy / storm / hot / cold / night
  */
 
 const MOOD_PRESETS = {
   sunny: {
-    top: '#48a9ff',
-    mid: '#ffd1a3',
-    horizon: '#fff0d9',
-    fog: '#ffe6cc',
-    fogDensity: 0.014,
-    sunColor: '#ffd966',
-    sunGlow: '#ff9a76',
+    top: '#aab8aa',
+    mid: '#d4cfb9',
+    horizon: '#eee7d7',
+    fog: '#e5dfcf',
+    fogDensity: 0.012,
+    sunColor: '#ded0ad',
+    sunGlow: '#c5ac83',
     sunVisible: 1.0,
     sunPos: [10, 10, -28],
-    cloudColor: '#fff8f2',
-    cloudTint: '#ffd6e0',
-    hillColors: ['#f9a875', '#ffbe88', '#ffd9a8'],
-    orbColors: ['#ff7f7f', '#ffd166', '#6ce5ce', '#b892ff', '#ff9ebb'],
-    ambient: 0.85,
-    dirColor: '#fff2cc',
+    cloudColor: '#f0eee5',
+    cloudTint: '#d8d4c5',
+    hillColors: ['#a5aa93', '#bdbaa1', '#d2cab1'],
+    orbColors: ['#87947f', '#c1ac84', '#a98270', '#9b9b85', '#b1a58d'],
+    ambient: 0.72,
+    dirColor: '#e9e1cd',
     rainOpacity: 0,
     snowOpacity: 0,
     starOpacity: 0,
@@ -29,21 +29,21 @@ const MOOD_PRESETS = {
     isDark: false,
   },
   cloudy: {
-    top: '#7fa8e8',
-    mid: '#e6c3dc',
-    horizon: '#fff1e6',
-    fog: '#ead9e6',
+    top: '#9ca99f',
+    mid: '#c9c5b7',
+    horizon: '#e8e1d3',
+    fog: '#d9d5c9',
     fogDensity: 0.02,
-    sunColor: '#ffe4b5',
-    sunGlow: '#f6bdce',
+    sunColor: '#d8c7a5',
+    sunGlow: '#c4a995',
     sunVisible: 0.55,
     sunPos: [6, 9, -32],
-    cloudColor: '#faf5ff',
-    cloudTint: '#e2d1f0',
-    hillColors: ['#b89fc9', '#d2b7da', '#f0d8e8'],
-    orbColors: ['#ffafcc', '#bde0fe', '#ffd6a5', '#c8b6ff', '#a2e1db'],
-    ambient: 0.78,
-    dirColor: '#f7e6f5',
+    cloudColor: '#e9e6dd',
+    cloudTint: '#d1ccbf',
+    hillColors: ['#989c8d', '#b4b2a1', '#ccc5b3'],
+    orbColors: ['#87947f', '#c1ac84', '#a98270', '#9b9b85', '#b1a58d'],
+    ambient: 0.68,
+    dirColor: '#e1ded2',
     rainOpacity: 0,
     snowOpacity: 0,
     starOpacity: 0.08,
@@ -53,21 +53,21 @@ const MOOD_PRESETS = {
     isDark: false,
   },
   rainy: {
-    top: '#243a73',
-    mid: '#5b6ba8',
-    horizon: '#d89b9d',
-    fog: '#4f5d8e',
+    top: '#454f4c',
+    mid: '#737a70',
+    horizon: '#aaa18d',
+    fog: '#666d65',
     fogDensity: 0.024,
-    sunColor: '#ffd4b8',
-    sunGlow: '#ff96a8',
+    sunColor: '#cdbd9d',
+    sunGlow: '#a98e7d',
     sunVisible: 0.25,
     sunPos: [-9, 7, -34],
-    cloudColor: '#6f7ca8',
-    cloudTint: '#a07d9e',
-    hillColors: ['#313e6b', '#444e7d', '#6e658f'],
-    orbColors: ['#ff9a76', '#6ce5ce', '#ffd166', '#c59bff', '#7ad7f0'],
-    ambient: 0.62,
-    dirColor: '#b7c7ff',
+    cloudColor: '#717a73',
+    cloudTint: '#898577',
+    hillColors: ['#48564d', '#596659', '#77786a'],
+    orbColors: ['#b19273', '#889488', '#c1ac84', '#9b9b85', '#87938e'],
+    ambient: 0.52,
+    dirColor: '#c5c8b8',
     rainOpacity: 0.92,
     snowOpacity: 0,
     starOpacity: 0.15,
@@ -77,21 +77,21 @@ const MOOD_PRESETS = {
     isDark: true,
   },
   storm: {
-    top: '#181838',
-    mid: '#3e2d63',
-    horizon: '#9c527a',
-    fog: '#2d244d',
+    top: '#303635',
+    mid: '#4f5750',
+    horizon: '#817565',
+    fog: '#414944',
     fogDensity: 0.028,
-    sunColor: '#d9a7ff',
-    sunGlow: '#ff6b9d',
+    sunColor: '#b6a58a',
+    sunGlow: '#8e746a',
     sunVisible: 0.12,
     sunPos: [0, 12, -38],
-    cloudColor: '#483a69',
-    cloudTint: '#7a4972',
-    hillColors: ['#211a3b', '#2f244f', '#4e3566'],
-    orbColors: ['#ffd166', '#ff6b9d', '#72efdd', '#b388eb', '#ff9f68'],
-    ambient: 0.48,
-    dirColor: '#b9a3ff',
+    cloudColor: '#464d48',
+    cloudTint: '#716b5d',
+    hillColors: ['#303c35', '#404a3f', '#5d5d4f'],
+    orbColors: ['#b7a276', '#9c7669', '#7c9286', '#93877c', '#ad8b70'],
+    ambient: 0.42,
+    dirColor: '#b9b7a7',
     rainOpacity: 1.0,
     snowOpacity: 0,
     starOpacity: 0.1,
@@ -101,21 +101,21 @@ const MOOD_PRESETS = {
     isDark: true,
   },
   hot: {
-    top: '#ff6f59',
-    mid: '#ffab5e',
-    horizon: '#fff0a8',
-    fog: '#ffd28e',
+    top: '#c28f72',
+    mid: '#d6b38c',
+    horizon: '#eee0bd',
+    fog: '#e1c9a4',
     fogDensity: 0.015,
-    sunColor: '#fff099',
-    sunGlow: '#ff6e40',
+    sunColor: '#e4d09d',
+    sunGlow: '#c28b68',
     sunVisible: 1.15,
     sunPos: [0, 11, -26],
-    cloudColor: '#fff3db',
-    cloudTint: '#ffc49b',
-    hillColors: ['#f26a4b', '#ff9757', '#ffc971'],
-    orbColors: ['#4ecdc4', '#fff07c', '#ff6b6b', '#a8f9ff', '#ffbe76'],
-    ambient: 0.92,
-    dirColor: '#fff0b3',
+    cloudColor: '#f0e6d4',
+    cloudTint: '#ddc3a1',
+    hillColors: ['#aa826b', '#c09b78', '#d3b38b'],
+    orbColors: ['#849082', '#c6ae7d', '#ac8067', '#8b9990', '#c1a078'],
+    ambient: 0.75,
+    dirColor: '#f0dfbd',
     rainOpacity: 0,
     snowOpacity: 0,
     starOpacity: 0,
@@ -125,21 +125,21 @@ const MOOD_PRESETS = {
     isDark: false,
   },
   cold: {
-    top: '#4e77b8',
-    mid: '#b9c6ed',
-    horizon: '#ffe1eb',
-    fog: '#d9d8ee',
+    top: '#899b9b',
+    mid: '#b8bdb1',
+    horizon: '#e5dfd1',
+    fog: '#d0d2c7',
     fogDensity: 0.018,
-    sunColor: '#fff4fa',
-    sunGlow: '#ffb3c6',
+    sunColor: '#e2ddc9',
+    sunGlow: '#c8b5a8',
     sunVisible: 0.72,
     sunPos: [-10, 9, -30],
-    cloudColor: '#f7f9ff',
-    cloudTint: '#ffdce8',
-    hillColors: ['#8da9d4', '#b4c5e8', '#e8d7ea'],
-    orbColors: ['#ff9f43', '#ff7b7b', '#ffd166', '#9bf6ff', '#d0bfff'],
-    ambient: 0.82,
-    dirColor: '#e8f0ff',
+    cloudColor: '#e9e8df',
+    cloudTint: '#d3cec0',
+    hillColors: ['#829188', '#a0a99a', '#c0bca9'],
+    orbColors: ['#a37f69', '#9a8b7c', '#c1ac84', '#879a94', '#aaa18b'],
+    ambient: 0.7,
+    dirColor: '#e2e2d5',
     rainOpacity: 0,
     snowOpacity: 0.95,
     starOpacity: 0.25,
@@ -149,21 +149,21 @@ const MOOD_PRESETS = {
     isDark: false,
   },
   night: {
-    top: '#161b40',
-    mid: '#3b2868',
-    horizon: '#c96f8c',
-    fog: '#292150',
+    top: '#292f31',
+    mid: '#434b48',
+    horizon: '#827565',
+    fog: '#343b39',
     fogDensity: 0.018,
-    sunColor: '#fff3c4',
-    sunGlow: '#f9a8d4',
+    sunColor: '#d1c29e',
+    sunGlow: '#9a8070',
     sunVisible: 0.9,
     sunPos: [11, 10, -34],
-    cloudColor: '#4c3e73',
-    cloudTint: '#a6638c',
-    hillColors: ['#1e1b3a', '#312659', '#5e3c6b'],
-    orbColors: ['#ffd166', '#ff8fa3', '#6ce5ce', '#ffafcc', '#c792ea'],
-    ambient: 0.56,
-    dirColor: '#ffd6e7',
+    cloudColor: '#454b47',
+    cloudTint: '#716c60',
+    hillColors: ['#282f2b', '#384039', '#55564b'],
+    orbColors: ['#b7a276', '#9c7669', '#7c9286', '#93877c', '#ad8b70'],
+    ambient: 0.48,
+    dirColor: '#d5cbb3',
     rainOpacity: 0,
     snowOpacity: 0,
     starOpacity: 1.0,
@@ -320,7 +320,7 @@ export class WeatherScene {
     scene.add(skyMesh);
 
     // 2. 光源系統
-    const hemiLight = new THREE.HemisphereLight('#fff5f7', '#ffd6a5', preset.ambient);
+    const hemiLight = new THREE.HemisphereLight('#f0eee5', '#b0a58e', preset.ambient);
     scene.add(hemiLight);
     this.hemiLight = hemiLight;
 
@@ -329,12 +329,12 @@ export class WeatherScene {
     scene.add(dirLight);
     this.dirLight = dirLight;
 
-    const rimLight = new THREE.PointLight('#ff9a76', 1.4, 70);
+    const rimLight = new THREE.PointLight('#a89778', 0.8, 70);
     rimLight.position.set(-14, 6, 8);
     scene.add(rimLight);
     this.rimLight = rimLight;
 
-    const flashLight = new THREE.PointLight('#e5d4ff', 0, 140);
+    const flashLight = new THREE.PointLight('#d5d0bd', 0, 140);
     flashLight.position.set(0, 20, -18);
     scene.add(flashLight);
     this.flashLight = flashLight;
@@ -479,7 +479,7 @@ export class WeatherScene {
     // 7. 暖光漂浮天燈（夜晚、雨天、微涼模式特別療癒！）
     this.lanterns = [];
     const lanternGeo = new THREE.CylinderGeometry(0.28, 0.22, 0.52, 10);
-    const lanternPalette = ['#ffd166', '#ff9a76', '#ffafcc', '#a8f9ff', '#ffcb77'];
+    const lanternPalette = ['#c5ad7d', '#a8846e', '#a6a58e', '#87978b', '#c3b18d'];
     for (let i = 0; i < 28; i++) {
       const col = lanternPalette[i % lanternPalette.length];
       const mat = new THREE.MeshBasicMaterial({
@@ -502,7 +502,7 @@ export class WeatherScene {
     const starCount = 460;
     const starPos = new Float32Array(starCount * 3);
     const starCol = new Float32Array(starCount * 3);
-    const sPalette = ['#ffffff', '#ffe6b3', '#ffc2e2', '#b8f2ff', '#d9c2ff'];
+    const sPalette = ['#eee9dc', '#d9cfb3', '#d0c2b6', '#c3d0c5', '#d3cbbb'];
     for (let i = 0; i < starCount; i++) {
       const theta = Math.random() * Math.PI * 2;
       const phi = Math.random() * Math.PI * 0.55;
@@ -548,7 +548,7 @@ export class WeatherScene {
     const rainGeo = new THREE.BufferGeometry();
     rainGeo.setAttribute('position', new THREE.BufferAttribute(rainVerts, 3));
     this.rainMat = new THREE.LineBasicMaterial({
-      color: '#d4f1ff',
+      color: '#c9d0c8',
       transparent: true,
       opacity: preset.rainOpacity * 0.65,
       depthWrite: false,
@@ -562,7 +562,7 @@ export class WeatherScene {
     ripGeo.rotateX(-Math.PI / 2);
     for (let i = 0; i < 12; i++) {
       const mat = new THREE.MeshBasicMaterial({
-        color: i % 2 === 0 ? '#72efdd' : '#ffb3c6',
+        color: i % 2 === 0 ? '#9eae9a' : '#b39a84',
         transparent: true,
         opacity: 0,
         depthWrite: false,
@@ -600,7 +600,7 @@ export class WeatherScene {
     const dustCount = 220;
     const dustPos = new Float32Array(dustCount * 3);
     const dustCol = new Float32Array(dustCount * 3);
-    const dPalette = ['#ffd166', '#ff9a76', '#ffafcc', '#6ce5ce', '#b892ff'];
+    const dPalette = ['#c4aa77', '#a98169', '#b69a87', '#809487', '#a49a86'];
     this.dustMeta = [];
     for (let i = 0; i < dustCount; i++) {
       dustPos[i * 3] = (Math.random() - 0.5) * 38;
