@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>覓食天氣 MoodBite</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Noto+Sans+TC:wght@400;500;700;900&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
+    rel="stylesheet"
+  />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/three.module.js"
+      }
+    }
+  </script>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body data-mood="sunny" data-theme="light">
+  <!-- 全螢幕 Three.js 3D 空間天氣背景（背景自動依即時天氣切換） -->
+  <canvas id="weatherCanvas" aria-hidden="true"></canvas>
+  <div class="ambient-glow-overlay" aria-hidden="true"></div>
+
+  <!-- ══════════════════════════════════════════════════════════════════ -->
+  <!-- 歡迎畫面（極簡、呼吸感、不問名字）                                   -->
+  <!-- ══════════════════════════════════════════════════════════════════ -->
+  <section id="welcomeScreen" class="welcome-screen" aria-label="歡迎畫面">
+    <div class="welcome-card glass-panel">
+      <div class="brand-hero">
+        <div class="brand-orb" aria-hidden="true">🍜</div>
+        <div>
+          <p class="brand-en">MOODBITE</p>
+          <h1 class="brand-zh">覓食天氣</h1>
+        </div>
+      </div>
+
+      <button id="btnStart" class="btn-primary btn-lg welcome-start-btn">
+        開始
+      </button>
+    </div>
+  </section>
+
+  <!-- ══════════════════════════════════════════════════════════════════ -->
+  <!-- 主體驗區                                                            -->
+  <!-- ══════════════════════════════════════════════════════════════════ -->
+  <div id="appScreen" class="app-screen hidden">
+    <!-- 頂部 Bar：只留 Logo -->
+    <header class="topbar">
+      <button id="btnBackWelcome" class="topbar-brand glass-panel-soft" title="回到首頁">
+        <span class="brand-orb-sm" aria-hidden="true">🍜</span>
+        <span class="topbar-title">覓食天氣</span>
+      </button>
+    </header>
+
+    <!-- 提示訊息（僅在錯誤時出現） -->
+    <div id="alertBanner" class="alert-banner hidden" role="status"></div>
+
+    <!-- ── 問答收集流程（只留大標題問題＋簡潔選項＋單色進度條）────────── -->
+    <main id="quizStage" class="quiz-stage" aria-label="今日狀態問答">
+      <div class="quiz-shell glass-panel">
+        <div class="quiz-progress-wrap">
+          <div class="quiz-progress-track">
+            <div id="quizProgressFill" class="quiz-progress-fill" style="width: 25%"></div>
+          </div>
+          <span id="quizStepLabel" class="quiz-step-label">1 / 4</span>
+        </div>
+
+        <div id="quizContent" class="quiz-content"></div>
+
+        <div class="quiz-nav">
+          <button id="btnQuizPrev" type="button" class="btn-secondary">上一題</button>
+          <button id="btnQuizNext" type="button" class="btn-primary">下一題</button>
+        </div>
+      </div>
+    </main>
+
+    <!-- ── 載入中畫面 ─────────────────────────────────────────────────── -->
+    <section id="loadingStage" class="loading-stage hidden" aria-live="polite">
+      <div class="loading-card glass-panel">
+        <div class="loading-spinner-orb">🍳</div>
+        <h3>正在幫你想今天吃什麼...</h3>
+      </div>
+    </section>
+
+    <!-- ── 左右滑動推薦小卡舞台（動態支援任意卡片數量）────────────────── -->
+    <section id="resultStage" class="result-stage hidden" aria-label="推薦餐點卡片">
+      <div class="opening-bubble glass-panel">
+        <p id="openingLineText" class="opening-line"></p>
+      </div>
+
+      <div class="carousel-wrapper">
+        <button id="btnSlidePrev" type="button" class="carousel-arrow prev" aria-label="上一張卡片">‹</button>
+        <div id="cardTrack" class="card-track" tabindex="0" aria-label="可左右滑動的餐點推薦卡片"></div>
+        <button id="btnSlideNext" type="button" class="carousel-arrow next" aria-label="下一張卡片">›</button>
+      </div>
+
+      <div id="carouselDots" class="carousel-dots" aria-label="卡片頁數"></div>
+
+      <div class="result-actions">
+        <button id="btnBackToQuiz" type="button" class="btn-secondary">重新回答</button>
+        <button id="btnReroll" type="button" class="btn-shuffle">換一組</button>
+      </div>
+    </section>
+  </div>
+
+  <div id="toastStack" class="toast-stack" aria-live="polite"></div>
+
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>
