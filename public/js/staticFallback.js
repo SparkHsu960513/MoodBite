@@ -1,5 +1,5 @@
 /**
- * GitHub Pages 靜態模式：不依賴 Python 後端與 Gemini 金鑰。
+ * 靜態網頁模式：不依賴 Python 後端與 Gemini 金鑰。
  * 天氣直接讀取 Open-Meteo；推薦、收藏與吃過紀錄在瀏覽器 localStorage 處理。
  */
 

@@ -99,9 +99,9 @@ body::-webkit-scrollbar {
   z-index: 1;
   pointer-events: none;
   background:
-    linear-gradient(115deg, rgba(246, 243, 233, 0.34), rgba(235, 231, 217, 0.14)),
-    radial-gradient(ellipse at 18% 20%, rgba(236, 229, 207, 0.3), transparent 42%),
-    radial-gradient(ellipse at 82% 78%, rgba(178, 185, 162, 0.18), transparent 46%);
+    linear-gradient(115deg, rgba(42, 48, 52, 0.12), rgba(39, 44, 48, 0.04)),
+    radial-gradient(ellipse at 18% 20%, rgba(236, 229, 207, 0.08), transparent 42%),
+    radial-gradient(ellipse at 82% 78%, rgba(178, 185, 162, 0.08), transparent 46%);
 }
 
 .hidden {
@@ -501,16 +501,45 @@ body[data-theme='dark'] .brand-zh {
   text-align: center;
 }
 
-.loading-spinner-orb {
-  width: 58px;
-  height: 58px;
+.thinking-particles {
+  position: relative;
+  width: 94px;
+  height: 76px;
   margin: 0 auto 16px;
-  border-radius: 24px;
-  display: grid;
-  place-items: center;
-  font-size: 29px;
-  background: #e7e1d1;
-  animation: bounceOrb 1.15s ease-in-out infinite;
+  color: #d3ae70;
+}
+
+.thinking-particles i {
+  --dx: 0px;
+  --dy: 0px;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 10px rgba(236, 196, 116, 0.35);
+  transform: translate(var(--dx), var(--dy));
+  animation: thinkGather 1.8s cubic-bezier(0.34, 1.56, 0.64, 1) infinite;
+  animation-delay: var(--delay, 0s);
+}
+
+.thinking-particles i:nth-child(1) { --dx: -30px; --dy: -19px; --delay: 0s; }
+.thinking-particles i:nth-child(2) { --dx: -8px; --dy: -29px; --delay: 0.08s; }
+.thinking-particles i:nth-child(3) { --dx: 20px; --dy: -24px; --delay: 0.16s; }
+.thinking-particles i:nth-child(4) { --dx: 31px; --dy: -3px; --delay: 0.24s; }
+.thinking-particles i:nth-child(5) { --dx: 19px; --dy: 20px; --delay: 0.32s; }
+.thinking-particles i:nth-child(6) { --dx: -8px; --dy: 27px; --delay: 0.4s; }
+.thinking-particles i:nth-child(7) { --dx: -31px; --dy: 13px; --delay: 0.48s; }
+.thinking-particles i:nth-child(8) { --dx: -18px; --dy: -2px; --delay: 0.56s; }
+.thinking-particles i:nth-child(9) { --dx: 7px; --dy: 7px; --delay: 0.64s; }
+
+@keyframes thinkGather {
+  0%, 12% { transform: translate(var(--dx), var(--dy)) scale(0.72); opacity: 0.55; }
+  42% { transform: translate(var(--dx), calc(var(--dy) - 7px)) scale(1.2); opacity: 1; }
+  72%, 82% { transform: translate(0, 0) scale(1.55); opacity: 0.95; }
+  100% { transform: translate(var(--dx), var(--dy)) scale(0.72); opacity: 0.55; }
 }
 
 .loading-card h3 {
@@ -818,6 +847,7 @@ body[data-theme='dark'] .brand-zh {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .thinking-particles i { animation: none; opacity: 0.85; }
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;

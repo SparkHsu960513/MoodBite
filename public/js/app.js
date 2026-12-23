@@ -1,37 +1,20 @@
 /**
  * 覓食天氣 MoodBite — 前端主程式（極簡清爽版）
- * 流程：歡迎畫面（不問名字）→ 4 題純標題問答 → 背景靜默抓取即時天氣並送交 Gemini → 左右滑動推薦小卡
+ * 流程：歡迎畫面（不問名字）→ 4 題純標題問答 → 背景靜默抓取即時天氣 → 左右滑動推薦小卡
  */
 import { WeatherScene, isMoodDark } from './weatherScene.js';
 import { fetchWeatherDirect, recommendOffline } from './staticFallback.js';
 
 const DEFAULT_COORDS = { label: '台北', lat: 25.033964, lng: 121.564468 };
-const API_BASE = String(window.MOODBITE_API_BASE || '').replace(/\/$/, '');
-const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '0.0.0.0', '[::1]']);
-const USE_BACKEND = Boolean(API_BASE)
-  || LOCAL_HOSTS.has(window.location.hostname)
-  || window.location.hostname.endsWith('.vercel.app');
+const GEMINI_KEY_STORAGE = 'moodbite_gemini_api_key';
+const GEMINI_MODEL = 'gemini-2.5-flash';
+// 選擇 'browser' 使用下方自行填入的 key；選擇 'vercel' 使用 Vercel 的 GEMINI_KEY 環境變數。
+const GEMINI_KEY_SOURCE = 'browser';
+const GEMINI_BROWSER_API_KEY = '';
 const STORAGE_KEYS = {
   preferences: 'moodbite_preferences',
   diningLogs: 'moodbite_dining_logs',
 };
-
-function apiUrl(path) {
-  return `${API_BASE}${path}`;
-}
-
-async function requestApi(path, options = {}) {
-  const url = apiUrl(path);
-  const res = await fetch(url, options);
-  let data = {};
-  try {
-    data = await res.json();
-  } catch {
-    // GitHub Pages 的 404 頁面不一定是 JSON，交給呼叫端切換靜態模式。
-  }
-  if (!res.ok) throw new Error(data.message || `API 回應 ${res.status}：${url}`);
-  return data;
-}
 
 function readLocalList(key) {
   try {
@@ -137,7 +120,7 @@ const $ = (id) => document.getElementById(id);
 const weatherScene = new WeatherScene($('weatherCanvas'));
 
 // ============================================================================
-// 初始化（背景靜默取得定位與即時天氣，僅用於驅動 Three.js 3D 場景與 Gemini）
+// 初始化（背景靜默取得定位與即時天氣，用於驅動 Three.js 3D 場景）
 // ============================================================================
 async function init() {
   bindUIEvents();
@@ -177,10 +160,8 @@ function requestGeolocationSilent() {
 
 async function fetchWeatherSilent(lat, lng) {
   try {
-    const query = `/api/weather?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}`;
-    const data = USE_BACKEND ? await requestApi(query) : { weather: await fetchWeatherDirect(lat, lng) };
-    state.weather = data.weather;
-    applyThemeMood(data.weather.mood || 'sunny');
+    state.weather = await fetchWeatherDirect(lat, lng);
+    applyThemeMood(state.weather.mood || 'sunny');
   } catch {
     // 靜默忽略；Open-Meteo 函式本身也有離線備援值。
   }
@@ -191,6 +172,7 @@ async function fetchWeatherSilent(lat, lng) {
 // ============================================================================
 function bindUIEvents() {
   $('btnStart').addEventListener('click', startSession);
+  $('btnGeminiKey').addEventListener('click', configureGeminiKey);
 
   $('btnBackWelcome').addEventListener('click', () => {
     $('appScreen').classList.add('hidden');
@@ -222,24 +204,64 @@ function bindUIEvents() {
   });
 }
 
-async function startSession() {
-  if (USE_BACKEND) {
-    try {
-      const data = await requestApi('/api/session', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ user_id: state.userId }),
-      });
-      state.userId = data.user.id;
-      state.preferences = data.preferences || [];
-      localStorage.setItem('moodbite_user_id', state.userId);
-    } catch {
-      // 本機後端暫時不可用時，仍可使用瀏覽器靜態模式。
-      state.preferences = getLocalPreferences();
-    }
-  } else {
-    state.preferences = getLocalPreferences();
+function configureGeminiKey() {
+  const current = localStorage.getItem(GEMINI_KEY_STORAGE) || '';
+  const key = window.prompt('貼上你的 Gemini API Key。金鑰只會存在此瀏覽器，並由此網頁直接呼叫 Gemini。', current);
+  if (key === null) return;
+  if (key.trim()) localStorage.setItem(GEMINI_KEY_STORAGE, key.trim());
+  else localStorage.removeItem(GEMINI_KEY_STORAGE);
+  showToast(key.trim() ? 'Gemini API Key 已儲存於此瀏覽器' : '已清除 Gemini API Key');
+}
+
+async function requestGeminiRecommendations(payload) {
+  if (GEMINI_KEY_SOURCE === 'vercel') {
+    const response = await fetch('/api/recommend', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.message || `Vercel API 回應 ${response.status}`);
+    return result;
   }
+
+  const apiKey = GEMINI_BROWSER_API_KEY.trim() || localStorage.getItem(GEMINI_KEY_STORAGE);
+  if (!apiKey) return null;
+  const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: '你是台灣在地飲食顧問。根據使用者心情、食量、預算、避吃條件與天氣，推薦三道容易在台灣找到的餐點。尊重所有飲食限制。只輸出符合指定 JSON schema 的資料。' }] },
+      contents: [{ role: 'user', parts: [{ text: JSON.stringify({ weather: payload.weather, survey: payload.survey, recentDishes: payload.recentDishes, shuffleSeed: payload.shuffleSeed }) }] }],
+      generationConfig: {
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: 'OBJECT', required: ['opening_line', 'recommendations'],
+          properties: {
+            opening_line: { type: 'STRING' },
+            recommendations: { type: 'ARRAY', items: { type: 'OBJECT', required: ['dish_name', 'category', 'reason', 'search_keyword', 'flavor_tags'], properties: {
+              dish_name: { type: 'STRING' }, category: { type: 'STRING' }, reason: { type: 'STRING' },
+              search_keyword: { type: 'STRING' }, flavor_tags: { type: 'ARRAY', items: { type: 'STRING' } },
+            } } },
+          },
+        },
+      },
+    }),
+  });
+  let result;
+  try {
+    result = await response.json();
+  } catch {
+    throw new Error(`Gemini 回傳無法讀取的內容（HTTP ${response.status}）`);
+  }
+  if (!response.ok) throw new Error(`Gemini API ${response.status}：${result.error?.message || '請確認 API key、模型權限與金鑰限制'}`);
+  const text = result.candidates?.[0]?.content?.parts?.map((part) => part.text || '').join('');
+  if (!text) throw new Error('Gemini 沒有回傳推薦內容');
+  return JSON.parse(text);
+}
+
+async function startSession() {
+  state.preferences = getLocalPreferences();
 
   $('welcomeScreen').classList.add('hidden');
   $('appScreen').classList.remove('hidden');
@@ -346,11 +368,12 @@ function renderQuizStep() {
 }
 
 // ============================================================================
-// 送出問卷給後端 Gemini
+// 根據問卷與本機資料產生推薦
 // ============================================================================
 async function submitSurvey() {
   if (state.loading) return;
   state.loading = true;
+  const loadingStartedAt = performance.now();
   clearAlert();
   showStage('loading');
 
@@ -366,25 +389,40 @@ async function submitSurvey() {
       },
     };
     let data;
-    if (USE_BACKEND) {
-      data = await requestApi('/api/recommend', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-      });
-    } else {
-      if (!state.weather) state.weather = await fetchWeatherDirect(state.coords.lat, state.coords.lng);
-      const logs = getLocalDiningLogs();
-      data = {
-        ...recommendOffline(
-          state.weather,
-          payload.survey,
-          logs.map((log) => log.place_name),
-          getLocalPreferences().filter((pref) => pref.status === 'blacklist').map((pref) => pref.place_name),
-          state.shuffleSeed,
-        ),
+    if (!state.weather) state.weather = await fetchWeatherDirect(state.coords.lat, state.coords.lng);
+    const logs = getLocalDiningLogs();
+    const recentDishes = logs.map((log) => log.place_name);
+    const offlineData = {
+      ...recommendOffline(
+        state.weather,
+        payload.survey,
+        recentDishes,
+        getLocalPreferences().filter((pref) => pref.status === 'blacklist').map((pref) => pref.place_name),
+        state.shuffleSeed,
+      ),
+      weather: state.weather,
+    };
+    try {
+      const geminiData = await requestGeminiRecommendations({
         weather: state.weather,
-      };
+        survey: payload.survey,
+        recentDishes,
+        shuffleSeed: state.shuffleSeed,
+      });
+      data = geminiData ? { ...geminiData, weather: state.weather } : offlineData;
+    } catch (error) {
+      console.warn('[MoodBite] Gemini 呼叫失敗，改用內建推薦：', error);
+      data = offlineData;
+      const detail = error instanceof TypeError
+        ? '瀏覽器無法連到 Gemini，可能是預覽來源的跨網域限制；建議切換到 Vercel 模式。'
+        : error.message;
+      showAlert(`Gemini 連線失敗：${detail}（目前先顯示內建推薦）`);
+    }
+
+    // 讓思考動畫至少完整播放 3 秒；較慢的 API 則等回覆後立即繼續。
+    const remainingLoadingMs = Math.max(0, 3000 - (performance.now() - loadingStartedAt));
+    if (remainingLoadingMs > 0) {
+      await new Promise((resolve) => window.setTimeout(resolve, remainingLoadingMs));
     }
 
     if (data.weather) {
@@ -399,6 +437,10 @@ async function submitSurvey() {
     renderResults();
     showStage('result');
   } catch (err) {
+    const remainingLoadingMs = Math.max(0, 3000 - (performance.now() - loadingStartedAt));
+    if (remainingLoadingMs > 0) {
+      await new Promise((resolve) => window.setTimeout(resolve, remainingLoadingMs));
+    }
     showAlert(`無法取得推薦：${err.message}`);
     showStage('quiz');
   } finally {
@@ -545,82 +587,37 @@ function bindCarouselEvents() {
 // 紀錄與收藏
 // ============================================================================
 async function handleLogDish(rec) {
-  if (!USE_BACKEND) {
-    const logs = getLocalDiningLogs();
-    logs.unshift({
-      id: `local_${Date.now()}`,
-      user_id: state.userId,
-      place_id: `dish_${rec.dish_name}`,
-      place_name: rec.dish_name,
-      rating: 5,
-      tag: rec.category,
-      eaten_at: new Date().toISOString(),
-    });
-    writeLocalList(STORAGE_KEYS.diningLogs, logs.slice(0, 50));
-    showToast(`已記錄「${rec.dish_name}」`);
-    return;
-  }
-  try {
-    const data = await requestApi('/api/dining-logs', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        user_id: state.userId,
-        place_id: `dish_${rec.dish_name}`,
-        place_name: rec.dish_name,
-        rating: 5,
-        tag: rec.category,
-      }),
-    });
-    showToast(`已記錄「${rec.dish_name}」`);
-  } catch {
-    showToast('記錄失敗');
-  }
+  const logs = getLocalDiningLogs();
+  logs.unshift({
+    id: `local_${Date.now()}`,
+    user_id: state.userId,
+    place_id: `dish_${rec.dish_name}`,
+    place_name: rec.dish_name,
+    rating: 5,
+    tag: rec.category,
+    eaten_at: new Date().toISOString(),
+  });
+  writeLocalList(STORAGE_KEYS.diningLogs, logs.slice(0, 50));
+  showToast(`已記錄「${rec.dish_name}」`);
 }
 
 async function handleDishPref(rec, status) {
   const pid = `dish_${rec.dish_name}`;
-  if (!USE_BACKEND) {
-    let preferences = getLocalPreferences().filter((pref) => pref.place_id !== pid);
-    if (status !== 'remove') {
-      preferences.unshift({
-        id: `local_${Date.now()}`,
-        user_id: state.userId,
-        place_id: pid,
-        place_name: rec.dish_name,
-        status,
-        updated_at: new Date().toISOString(),
-      });
-    }
-    writeLocalList(STORAGE_KEYS.preferences, preferences);
-    state.preferences = preferences;
-    showToast(status === 'remove' ? `已取消收藏「${rec.dish_name}」` : `已收藏「${rec.dish_name}」`);
-    renderResults();
-    return;
+  let preferences = getLocalPreferences().filter((pref) => pref.place_id !== pid);
+  if (status !== 'remove') {
+    preferences.unshift({
+      id: `local_${Date.now()}`,
+      user_id: state.userId,
+      place_id: pid,
+      place_name: rec.dish_name,
+      status,
+      updated_at: new Date().toISOString(),
+    });
   }
-  try {
-    if (status === 'remove') {
-      const data = await requestApi(`/api/preferences/${encodeURIComponent(state.userId)}/${encodeURIComponent(pid)}`, { method: 'DELETE' });
-      state.preferences = data.preferences || [];
-      showToast(`已取消收藏「${rec.dish_name}」`);
-    } else {
-      const data = await requestApi('/api/preferences', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          user_id: state.userId,
-          place_id: pid,
-          place_name: rec.dish_name,
-          status,
-        }),
-      });
-      state.preferences = data.preferences || [];
-      showToast(`已收藏「${rec.dish_name}」`);
-    }
-    renderResults();
-  } catch {
-    showToast('操作失敗');
-  }
+  writeLocalList(STORAGE_KEYS.preferences, preferences);
+  state.preferences = preferences;
+  showToast(status === 'remove' ? `已取消收藏「${rec.dish_name}」` : `已收藏「${rec.dish_name}」`);
+  renderResults();
 }
 
 // ============================================================================

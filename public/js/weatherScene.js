@@ -260,12 +260,73 @@ export class WeatherScene {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(window.innerWidth, window.innerHeight, false);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.06;
+    renderer.toneMappingExposure = 0.88;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer = renderer;
 
     const scene = new THREE.Scene();
     scene.fog = new THREE.FogExp2(preset.fog, preset.fogDensity);
     this.scene = scene;
+
+    // 用 CanvasTexture 生成簡單程序紋理，無需載入外部貼圖檔。
+    const makeTexture = (draw, repeatX, repeatY) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 512;
+      const ctx = canvas.getContext('2d');
+      draw(ctx, canvas.width, canvas.height);
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.wrapS = THREE.RepeatWrapping;
+      texture.wrapT = THREE.RepeatWrapping;
+      texture.repeat.set(repeatX, repeatY);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
+      return texture;
+    };
+    const concreteTexture = makeTexture((ctx, width, height) => {
+      ctx.fillStyle = '#8d8c85';
+      ctx.fillRect(0, 0, width, height);
+      for (let i = 0; i < 9500; i++) {
+        const tone = Math.random() > 0.52 ? 'rgba(238,235,225,' : 'rgba(38,42,43,';
+        ctx.fillStyle = `${tone}${0.018 + Math.random() * 0.075})`;
+        const size = 0.5 + Math.random() * 2.8;
+        ctx.fillRect(Math.random() * width, Math.random() * height, size, size * (0.5 + Math.random()));
+      }
+      ctx.strokeStyle = 'rgba(42,44,43,0.12)';
+      ctx.lineWidth = 1;
+      for (let i = 0; i < 12; i++) {
+        const x = Math.random() * width;
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x + (Math.random() - 0.5) * 14, height);
+        ctx.stroke();
+      }
+    }, 2, 2);
+    const woodTexture = makeTexture((ctx, width, height) => {
+      ctx.fillStyle = '#76563a';
+      ctx.fillRect(0, 0, width, height);
+      const boardHeight = 64;
+      for (let row = 0; row < height / boardHeight; row++) {
+        const offset = row % 2 ? -54 : 0;
+        ctx.fillStyle = ['#805f40', '#896746', '#755335', '#93704c'][row % 4];
+        ctx.fillRect(0, row * boardHeight, width, boardHeight - 3);
+        ctx.fillStyle = 'rgba(38,27,18,0.5)';
+        ctx.fillRect(0, row * boardHeight + boardHeight - 3, width, 3);
+        ctx.strokeStyle = 'rgba(222,181,126,0.14)';
+        for (let line = 0; line < 9; line++) {
+          const y = row * boardHeight + 5 + line * 6 + Math.random() * 3;
+          ctx.beginPath();
+          ctx.moveTo(offset, y);
+          ctx.bezierCurveTo(width * 0.28, y - 5, width * 0.68, y + 5, width, y - 2);
+          ctx.stroke();
+        }
+        ctx.fillStyle = 'rgba(42,28,18,0.55)';
+        ctx.fillRect((row % 2) * 180 + 170, row * boardHeight, 3, boardHeight - 3);
+      }
+    }, 3, 3);
+    this.concreteTexture = concreteTexture;
+    this.woodTexture = woodTexture;
 
     const camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.5, 220);
     camera.position.set(0, 2.2, 23);
@@ -325,9 +386,18 @@ export class WeatherScene {
     this.hemiLight = hemiLight;
 
     const dirLight = new THREE.DirectionalLight(preset.dirColor, 1.1);
-    dirLight.position.set(12, 18, 10);
+    dirLight.position.set(-3.3, 7.5, -8.5);
+    dirLight.target.position.set(3.5, -5.8, 1.5);
     scene.add(dirLight);
+    scene.add(dirLight.target);
     this.dirLight = dirLight;
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.set(1024, 1024);
+    dirLight.shadow.camera.left = -12;
+    dirLight.shadow.camera.right = 12;
+    dirLight.shadow.camera.top = 10;
+    dirLight.shadow.camera.bottom = -10;
+    dirLight.shadow.bias = -0.0003;
 
     const rimLight = new THREE.PointLight('#a89778', 0.8, 70);
     rimLight.position.set(-14, 6, 8);
@@ -338,6 +408,118 @@ export class WeatherScene {
     flashLight.position.set(0, 20, -18);
     scene.add(flashLight);
     this.flashLight = flashLight;
+
+    // 房間視角：鏡頭站在室內，正前方略偏右是牆角；左側牆開窗，另一扇窗在鏡頭右後方。
+    const room = new THREE.Group();
+    const wallMat = new THREE.MeshStandardMaterial({ color: '#aaa9a2', map: concreteTexture, roughness: 0.98, side: THREE.DoubleSide });
+    const sideWallMat = new THREE.MeshStandardMaterial({ color: '#737b80', map: concreteTexture, roughness: 0.98, side: THREE.DoubleSide });
+    const floorMat = new THREE.MeshStandardMaterial({ color: '#b49a76', map: woodTexture, roughness: 0.86 });
+    // 左牆拆成窗洞四周的牆面，讓戶外天氣能從真正的開口露出。
+    const wallSegments = [
+      { size: [10.5, 4.2], pos: [-5.25, 8.6] },
+      { size: [10.5, 2.7], pos: [-5.25, -5.65] },
+      { size: [5.3, 8.8], pos: [-7.85, 0.1] },
+      { size: [5.4, 8.8], pos: [-2.7, 0.1] },
+    ];
+    for (const segment of wallSegments) {
+      const wall = new THREE.Mesh(new THREE.PlaneGeometry(...segment.size), wallMat);
+      wall.position.set(segment.pos[0], segment.pos[1], -8);
+      room.add(wall);
+    }
+    const backWallRight = new THREE.Mesh(new THREE.PlaneGeometry(10, 13), sideWallMat);
+    backWallRight.rotation.y = Math.PI / 2;
+    backWallRight.position.set(0, 0, -3);
+    room.add(backWallRight);
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(20, 20), floorMat);
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.set(0, -6.5, 1);
+    room.add(floor);
+    // 左側牆窗戶：天空/戶外場景只在窗洞範圍可見。
+    const windowFrameMat = new THREE.MeshStandardMaterial({ color: '#9a7048', map: woodTexture, roughness: 0.72 });
+    const windowBars = [
+      [[-5.1, 0.1, -7.76], [0.22, 8.8, 0.5]],
+      [[-0.2, 0.1, -7.76], [0.22, 8.8, 0.5]],
+      [[-2.65, 4.5, -7.76], [5.1, 0.22, 0.5]],
+      [[-2.65, -4.3, -7.76], [5.1, 0.24, 0.5]],
+      [[-2.65, 0.1, -7.8], [0.14, 8.6, 0.44]],
+      [[-2.65, 0.1, -7.8], [4.9, 0.14, 0.44]],
+    ];
+    for (const [position, size] of windowBars) {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(...size), windowFrameMat);
+      bar.position.set(...position);
+      room.add(bar);
+    }
+    const sill = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.34, 1.1), windowFrameMat);
+    sill.position.set(-2.65, -4.48, -7.42);
+    room.add(sill);
+    // 牆角旁的椅子，斜向房間中央。
+    const chairMat = new THREE.MeshStandardMaterial({ color: '#936a43', map: woodTexture, roughness: 0.72 });
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.28, 2.1), chairMat);
+    seat.position.set(3.2, -3.5, 0.3);
+    room.add(seat);
+    const chairBack = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.6, 0.25), chairMat);
+    chairBack.position.set(3.2, -2.05, -0.62);
+    chairBack.rotation.x = -0.1;
+    room.add(chairBack);
+    for (const x of [2.25, 4.15]) for (const z of [-0.35, 0.9]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.1, 0.14), chairMat);
+      leg.position.set(x, -4.65, z);
+      room.add(leg);
+    }
+    // 窗邊矮櫃和盆栽，增加近景遮擋與尺度感。
+    const cabinet = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.5, 1.3), new THREE.MeshStandardMaterial({ color: '#c9c2b5', roughness: 0.82 }));
+    cabinet.position.set(-7.9, -5.15, -1.2);
+    room.add(cabinet);
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.34, 0.62, 12), new THREE.MeshStandardMaterial({ color: '#d7cbbb', roughness: 0.88 }));
+    pot.position.set(-7.8, -3.75, -1.2);
+    room.add(pot);
+    const leafMat = new THREE.MeshStandardMaterial({ color: '#91a98d', roughness: 0.86 });
+    for (let i = 0; i < 5; i++) {
+      const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.4, 12, 10), leafMat);
+      leaf.scale.set(0.38, 1.2, 0.3);
+      leaf.position.set(-7.8 + Math.cos(i * 1.25) * 0.36, -3.1 + (i % 2) * 0.16, -1.2 + Math.sin(i * 1.25) * 0.24);
+      leaf.rotation.z = Math.cos(i * 1.25) * 0.48;
+      room.add(leaf);
+    }
+    scene.add(room);
+
+    const sunbeamGroup = new THREE.Group();
+    const beamMaterial = new THREE.MeshBasicMaterial({
+      color: '#ffd982', transparent: true, opacity: 0.19,
+      side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
+    });
+    for (let i = 0; i < 3; i++) {
+      const x = -4.2 + i * 1.25;
+      const beamGeo = new THREE.BufferGeometry();
+      beamGeo.setAttribute('position', new THREE.Float32BufferAttribute([
+        x, 3.4, -7.15,
+        x + 0.58, 3.4, -7.12,
+        x + 4.1, -5.9, 2.4,
+        x + 2.1, -5.9, 2.4,
+      ], 3));
+      beamGeo.setIndex([0, 1, 2, 0, 2, 3]);
+      beamGeo.computeVertexNormals();
+      const beam = new THREE.Mesh(beamGeo, beamMaterial);
+      sunbeamGroup.add(beam);
+    }
+    scene.add(sunbeamGroup);
+    this.sunbeamMaterial = beamMaterial;
+    const sunPatchMat = new THREE.MeshBasicMaterial({
+      color: '#edc879', transparent: true, opacity: 0.16, depthWrite: false,
+    });
+    const sunPatch = new THREE.Mesh(new THREE.CircleGeometry(2.8, 40), sunPatchMat);
+    sunPatch.rotation.x = -Math.PI / 2;
+    sunPatch.position.set(0.8, -6.43, 0.2);
+    scene.add(sunPatch);
+    this.sunPatchMat = sunPatchMat;
+    this.room = room;
+    this.windowRoom = room;
+    room.traverse((object) => {
+      if (object.isMesh) {
+        object.castShadow = true;
+        object.receiveShadow = true;
+      }
+    });
 
     // 3. 太陽 / 月亮與立體光暈環
     const celestial = new THREE.Group();
@@ -443,10 +625,10 @@ export class WeatherScene {
     }
     scene.add(this.cloudGroup);
 
-    // 6. 五彩空間漂浮球體 / 療癒彩泡（前景到中景景深）
+    // 6. 稀疏的柔焦光點，營造動畫遊戲大廳的空氣感與景深。
     this.orbs = [];
     const orbGeo = new THREE.SphereGeometry(1, 20, 20);
-    for (let i = 0; i < 22; i++) {
+    for (let i = 0; i < 9; i++) {
       const col = preset.orbColors[i % preset.orbColors.length];
       const mat = new THREE.MeshStandardMaterial({
         color: col,
@@ -458,11 +640,11 @@ export class WeatherScene {
         opacity: 0.5 + Math.random() * 0.28,
       });
       const mesh = new THREE.Mesh(orbGeo, mat);
-      const r = 0.22 + Math.random() * 0.65;
+      const r = 0.1 + Math.random() * 0.24;
       mesh.scale.setScalar(r);
-      const baseX = (Math.random() - 0.5) * 34;
-      const baseY = -6 + Math.random() * 16;
-      const baseZ = -20 + Math.random() * 30;
+      const baseX = (Math.random() - 0.5) * 26;
+      const baseY = -4 + Math.random() * 12;
+      const baseZ = -11 + Math.random() * 14;
       mesh.position.set(baseX, baseY, baseZ);
       mesh.userData = {
         baseX,
@@ -533,9 +715,9 @@ export class WeatherScene {
     const rainVerts = new Float32Array(rainCount * 2 * 3);
     this.rainMeta = [];
     for (let i = 0; i < rainCount; i++) {
-      const rx = (Math.random() - 0.5) * 44;
+      const rx = -5.8 + Math.random() * 5.8;
       const ry = -12 + Math.random() * 32;
-      const rz = -22 + Math.random() * 34;
+      const rz = -34 + Math.random() * 25;
       const len = 1.2 + Math.random() * 1.1;
       rainVerts[i * 6] = rx;
       rainVerts[i * 6 + 1] = ry;
@@ -555,6 +737,24 @@ export class WeatherScene {
     });
     this.rainLines = new THREE.LineSegments(rainGeo, this.rainMat);
     scene.add(this.rainLines);
+
+    // 斜風雨從左側窗洞進入室內一小段距離。
+    const indoorRainCount = 72;
+    const indoorRainVerts = new Float32Array(indoorRainCount * 2 * 3);
+    this.indoorRainMeta = [];
+    for (let i = 0; i < indoorRainCount; i++) {
+      const x = -5 + Math.random() * 4.5;
+      const y = -5 + Math.random() * 10;
+      const z = -7 + Math.random() * 7;
+      const len = 0.45 + Math.random() * 0.75;
+      indoorRainVerts.set([x, y, z, x - 0.12, y - len, z], i * 6);
+      this.indoorRainMeta.push({ speed: 12 + Math.random() * 10, len, z });
+    }
+    const indoorRainGeo = new THREE.BufferGeometry();
+    indoorRainGeo.setAttribute('position', new THREE.BufferAttribute(indoorRainVerts, 3));
+    this.indoorRainMat = new THREE.LineBasicMaterial({ color: '#c5d9e2', transparent: true, opacity: 0, depthWrite: false });
+    this.indoorRainLines = new THREE.LineSegments(indoorRainGeo, this.indoorRainMat);
+    scene.add(this.indoorRainLines);
 
     // 雨天漣漪光環
     this.ripples = [];
@@ -657,14 +857,14 @@ export class WeatherScene {
       this.pointer.y += (this.pointer.ty - this.pointer.y) * Math.min(1, dt * 4.5);
 
       // 歡迎畫面 vs 主操作畫面 鏡頭推近過場
-      const targetZ = this.isEntered ? 16.5 : 23.0;
-      const targetY = this.isEntered ? 1.35 : 2.3;
+      const targetZ = this.isEntered ? 11.5 : 14.0;
+      const targetY = this.isEntered ? 1.5 : 1.8;
       const camX = Math.sin(elapsed * 0.22) * 0.7 + this.pointer.x * 2.2;
       const camY = targetY + Math.cos(elapsed * 0.19) * 0.35 - this.pointer.y * 1.1;
       camera.position.x += (camX - camera.position.x) * Math.min(1, dt * 3.0);
       camera.position.y += (camY - camera.position.y) * Math.min(1, dt * 2.8);
       camera.position.z += (targetZ - camera.position.z) * Math.min(1, dt * 2.2);
-      camera.lookAt(this.pointer.x * 1.4, -0.8 - this.pointer.y * 0.5, -16);
+      camera.lookAt(this.pointer.x * 0.5, -0.25 - this.pointer.y * 0.25, -8.5);
 
       // 漸層天空與霧氣平滑切換
       skyUniforms.uTopColor.value.lerp(tmpColor.set(target.top), k);
@@ -677,8 +877,15 @@ export class WeatherScene {
       scene.fog.color.lerp(tmpColor.set(target.fog), k);
       scene.fog.density += (target.fogDensity - scene.fog.density) * k;
 
-      hemiLight.intensity += (target.ambient - hemiLight.intensity) * k;
+      hemiLight.intensity += ((this.mood === 'sunny' || this.mood === 'hot' ? 0.38 : 0.24) - hemiLight.intensity) * k;
       dirLight.color.lerp(tmpColor.set(target.dirColor), k);
+      dirLight.intensity += ((this.mood === 'sunny' || this.mood === 'hot' ? 1.3 : 0.28) - dirLight.intensity) * k;
+      dirLight.position.set(-3.3, 7.5, -8.5);
+      this.sunbeamMaterial.opacity += ((this.mood === 'sunny' || this.mood === 'hot' ? 0.19 : 0.004) - this.sunbeamMaterial.opacity) * k;
+      this.sunPatchMat.opacity += ((this.mood === 'sunny' || this.mood === 'hot' ? 0.2 : 0) - this.sunPatchMat.opacity) * k;
+      this.indoorRainMat.opacity += ((this.mood === 'rainy' || this.mood === 'storm' ? 0.82 : 0) - this.indoorRainMat.opacity) * k;
+      floorMat.color.lerp(tmpColor.set(this.mood === 'sunny' || this.mood === 'hot' ? '#8b7859' : '#444b50'), k * 0.45);
+      chairMat.color.lerp(tmpColor.set(this.mood === 'storm' || this.mood === 'rainy' ? '#75583c' : '#936a43'), k);
 
       // 雷陣雨偶發柔和閃電
       if (this.mood === 'storm') {
@@ -690,6 +897,7 @@ export class WeatherScene {
       flashPower = Math.max(0, flashPower - dt * 1.9);
       skyUniforms.uFlash.value = flashPower * 0.55;
       flashLight.intensity = flashPower * 9.0;
+      flashLight.position.set(-2.8, 2.4, -7.1);
 
       // 太陽/月亮位置與光環旋轉
       this.celestial.position.lerp(new THREE.Vector3(...target.sunPos), k);
@@ -753,13 +961,29 @@ export class WeatherScene {
           x -= meta.speed * speedBoost * slant * 0.16 * dt;
           if (y < -12) {
             y = 19 + Math.random() * 4;
-            x = (Math.random() - 0.5) * 44;
+            x = -5.8 + Math.random() * 5.8;
           }
           rp.setXYZ(i * 2, x, y, z);
           rp.setXYZ(i * 2 + 1, x - slant, y - meta.len, z);
         }
         rp.needsUpdate = true;
       }
+
+      // 近窗雨滴被風吹進室內，雨停後逐漸淡出。
+      const indoorRain = this.indoorRainLines.geometry.attributes.position;
+      for (let i = 0; i < this.indoorRainMeta.length; i++) {
+        const meta = this.indoorRainMeta[i];
+        let x = indoorRain.getX(i * 2);
+        let y = indoorRain.getY(i * 2) - meta.speed * dt;
+        if (y < -5.8 || x < -7.2) {
+          x = -4.9 + Math.random() * 3.8;
+          y = 3.5 + Math.random() * 2.5;
+        }
+        x -= dt * (this.mood === 'storm' ? 1.4 : 0.55);
+        indoorRain.setXYZ(i * 2, x, y, meta.z);
+        indoorRain.setXYZ(i * 2 + 1, x - 0.12, y - meta.len, meta.z);
+      }
+      indoorRain.needsUpdate = true;
 
       for (const rip of this.ripples) {
         if (target.rainOpacity > 0.2) {
@@ -850,6 +1074,10 @@ export class WeatherScene {
       p: Math.random() * Math.PI * 2,
       z: 0.3 + Math.random() * 0.7,
     }));
+    const wallSpecks = Array.from({ length: 190 }, () => ({
+      x: Math.random(), y: Math.random(), r: 0.4 + Math.random() * 1.6,
+      light: Math.random() > 0.48,
+    }));
 
     let last = performance.now();
     let t = 0;
@@ -903,7 +1131,131 @@ export class WeatherScene {
         ctx.fill();
       });
 
+      // 2D 備援也保留房間構圖，避免 Three.js CDN 載入失敗時又回到全螢幕山丘。
+      const wx = w * 0.09;
+      const wy = h * 0.2;
+      const ww = w * 0.43;
+      const wh = h * 0.47;
+      ctx.fillStyle = '#aaa9a2';
+      ctx.fillRect(0, 0, w * 0.58, h);
+      wallSpecks.forEach((speck) => {
+        ctx.fillStyle = speck.light ? 'rgba(235,231,220,0.12)' : 'rgba(45,48,48,0.14)';
+        ctx.beginPath();
+        ctx.arc(speck.x * w * 0.58, speck.y * h, speck.r, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      // 左牆窗洞內重畫戶外天空，並讓雨雪粒子落在窗景上。
+      ctx.clearRect(wx, wy, ww, wh);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(wx, wy, ww, wh);
+      ctx.clip();
+      const windowSky = ctx.createLinearGradient(wx, wy, wx, wy + wh);
+      windowSky.addColorStop(0, pr.top);
+      windowSky.addColorStop(0.58, pr.mid);
+      windowSky.addColorStop(1, pr.horizon);
+      ctx.fillStyle = windowSky;
+      ctx.fillRect(wx, wy, ww, wh);
+      if (pr.sunVisible > 0.15) {
+        const sx = wx + ww * 0.72;
+        const sy = wy + wh * 0.3;
+        const glow = ctx.createRadialGradient(sx, sy, 4, sx, sy, ww * 0.46);
+        glow.addColorStop(0, pr.sunColor);
+        glow.addColorStop(0.4, `${pr.sunGlow}88`);
+        glow.addColorStop(1, 'transparent');
+        ctx.fillStyle = glow;
+        ctx.fillRect(wx, wy, ww, wh);
+      }
+      ctx.fillStyle = pr.hillColors[1];
+      ctx.beginPath();
+      ctx.moveTo(wx, wy + wh * 0.72);
+      ctx.quadraticCurveTo(wx + ww * 0.48, wy + wh * 0.57, wx + ww, wy + wh * 0.7);
+      ctx.lineTo(wx + ww, wy + wh);
+      ctx.lineTo(wx, wy + wh);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+      // 牆角右側牆面與地板，形成室內透視面。
+      ctx.fillStyle = '#737b80';
+      ctx.beginPath();
+      ctx.moveTo(w * 0.58, h * 0.13);
+      ctx.lineTo(w, h * 0.25);
+      ctx.lineTo(w, h * 0.82);
+      ctx.lineTo(w * 0.58, h * 0.72);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#625d56';
+      ctx.beginPath();
+      ctx.moveTo(0, h * 0.72);
+      ctx.lineTo(w * 0.58, h * 0.72);
+      ctx.lineTo(w, h * 0.82);
+      ctx.lineTo(w, h);
+      ctx.lineTo(0, h);
+      ctx.closePath();
+      ctx.fill();
+      // 暗色木地板的板縫與細長木紋。
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(0, h * 0.72);
+      ctx.lineTo(w * 0.58, h * 0.72);
+      ctx.lineTo(w, h * 0.82);
+      ctx.lineTo(w, h);
+      ctx.lineTo(0, h);
+      ctx.closePath();
+      ctx.clip();
+      for (let row = 0; row < 8; row++) {
+        const y = h * (0.73 + row * 0.045);
+        ctx.strokeStyle = 'rgba(205,168,116,0.23)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(w, y + h * 0.025);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(36,29,23,0.35)';
+        ctx.beginPath();
+        ctx.moveTo(w * ((row % 2) * 0.18), y + h * 0.025);
+        ctx.lineTo(w * ((row % 2) * 0.18), y + h * 0.07);
+        ctx.stroke();
+      }
+      ctx.restore();
+      if (pr.sunVisible > 0.65) {
+        ctx.fillStyle = `rgba(255, 232, 177, ${Math.min(0.22, pr.sunVisible * 0.16)})`;
+        ctx.beginPath();
+        ctx.moveTo(wx + ww * 0.5, wy + wh);
+        ctx.lineTo(wx + ww * 0.76, wy + wh);
+        ctx.lineTo(w * 0.72, h * 0.92);
+        ctx.lineTo(w * 0.34, h * 0.88);
+        ctx.closePath();
+        ctx.fill();
+      }
+      // 淺色窗框和窗台。
+      ctx.strokeStyle = '#9a7048';
+      ctx.lineWidth = Math.max(8, w * 0.009);
+      ctx.strokeRect(wx, wy, ww, wh);
+      ctx.beginPath();
+      ctx.moveTo(wx + ww / 2, wy);
+      ctx.lineTo(wx + ww / 2, wy + wh);
+      ctx.moveTo(wx, wy + wh / 2);
+      ctx.lineTo(wx + ww, wy + wh / 2);
+      ctx.stroke();
+      ctx.fillStyle = '#9a7048';
+      ctx.fillRect(wx - 10, wy + wh - 4, ww + 20, 18);
+      // 牆角旁椅子剪影。
+      const cx = w * 0.73;
+      const cy = h * 0.69;
+      ctx.fillStyle = '#936a43';
+      ctx.beginPath();
+      ctx.roundRect(cx, cy - h * 0.19, w * 0.12, h * 0.2, 10);
+      ctx.fill();
+      ctx.fillRect(cx - w * 0.015, cy, w * 0.16, h * 0.035);
+      ctx.fillRect(cx, cy + h * 0.03, w * 0.016, h * 0.18);
+      ctx.fillRect(cx + w * 0.13, cy + h * 0.03, w * 0.016, h * 0.18);
+
       // 粒子 / 雨 / 雪 / 彩球
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(wx, wy, ww, wh);
+      ctx.clip();
       particles.forEach((pt, idx) => {
         const color = pr.orbColors[idx % pr.orbColors.length];
         if (pr.rainOpacity > 0.2) {
@@ -937,6 +1289,7 @@ export class WeatherScene {
           ctx.globalAlpha = 1;
         }
       });
+      ctx.restore();
     };
     this._raf = requestAnimationFrame(draw);
   }
