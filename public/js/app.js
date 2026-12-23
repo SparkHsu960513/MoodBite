@@ -7,7 +7,7 @@ import { fetchWeatherDirect, recommendOffline } from './staticFallback.js';
 
 const DEFAULT_COORDS = { label: '台北', lat: 25.033964, lng: 121.564468 };
 const GEMINI_KEY_STORAGE = 'moodbite_gemini_api_key';
-const GEMINI_MODEL = 'gemini-2.5-flash';
+const GEMINI_MODEL = 'gemini-3.5-flash-lite';
 // 選擇 'browser' 使用下方自行填入的 key；選擇 'vercel' 使用 Vercel 的 GEMINI_KEY 環境變數。
 const GEMINI_KEY_SOURCE = 'vercel';
 const GEMINI_BROWSER_API_KEY = '';
