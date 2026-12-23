@@ -9,7 +9,7 @@ const DEFAULT_COORDS = { label: '台北', lat: 25.033964, lng: 121.564468 };
 const GEMINI_KEY_STORAGE = 'moodbite_gemini_api_key';
 const GEMINI_MODEL = 'gemini-2.5-flash';
 // 選擇 'browser' 使用下方自行填入的 key；選擇 'vercel' 使用 Vercel 的 GEMINI_KEY 環境變數。
-const GEMINI_KEY_SOURCE = 'browser';
+const GEMINI_KEY_SOURCE = 'vercel';
 const GEMINI_BROWSER_API_KEY = '';
 const STORAGE_KEYS = {
   preferences: 'moodbite_preferences',
@@ -67,14 +67,7 @@ const QUIZ_STEPS = [
   {
     key: 'budget',
     title: '這餐預算大概多少？',
-    type: 'single',
-    variant: 'purple',
-    options: [
-      { id: 'budget', emoji: '🪙', title: '$100 內' },
-      { id: 'daily', emoji: '🍱', title: '$100–200' },
-      { id: 'treat', emoji: '✨', title: '$200–400' },
-      { id: 'any', emoji: '🌈', title: '不設限' },
-    ],
+    type: 'budget',
   },
   {
     key: 'avoid',
@@ -104,7 +97,8 @@ const state = {
     appetite_id: 'normal',
     appetite_label: '剛剛好',
     budget_id: 'daily',
-    budget_label: '$100–200',
+    budget_amount: 200,
+    budget_label: '約 $200',
     avoid_tags: [],
     extra_note: '',
   },
@@ -293,6 +287,29 @@ function renderQuizStep() {
   container.style.animation = 'none';
   void container.offsetWidth;
   container.style.animation = '';
+
+  if (step.type === 'budget') {
+    const amount = Number(state.survey.budget_amount || 200);
+    const progress = ((amount - 50) / 950) * 100;
+    container.innerHTML = `
+      <h2 class="quiz-title">${step.title}</h2>
+      <div class="budget-picker">
+        <div class="budget-current"><span>每餐預算</span><strong id="budgetValue">$${amount}</strong></div>
+        <input id="budgetRange" class="budget-range" type="range" min="50" max="1000" step="10" value="${amount}" aria-label="每餐預算，50 到 1000 元" style="--range-progress:${progress}%">
+        <div class="budget-range-labels"><span>$50</span><span>$1,000</span></div>
+        <p class="budget-hint">拖曳滑桿選擇大約金額</p>
+      </div>
+    `;
+    $('budgetRange').addEventListener('input', (event) => {
+      const value = Number(event.target.value);
+      state.survey.budget_amount = value;
+      state.survey.budget_label = `約 $${value}`;
+      state.survey.budget_id = value <= 150 ? 'budget' : value <= 300 ? 'daily' : value <= 600 ? 'treat' : 'any';
+      $('budgetValue').textContent = `$${value}`;
+      event.target.style.setProperty('--range-progress', `${((value - 50) / 950) * 100}%`);
+    });
+    return;
+  }
 
   if (step.type === 'single') {
     const currentId = state.survey[`${step.key}_id`];

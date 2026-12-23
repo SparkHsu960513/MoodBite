@@ -109,7 +109,7 @@ function violates(dish, avoidText) {
 export function recommendOffline(weather, survey, recentDishes = [], blacklistDishes = [], shuffleSeed = 0) {
   const apparent = Number(weather?.apparent_temp_c ?? 23);
   const weatherMood = weather?.mood || 'sunny';
-  const budgetCap = { budget: 110, daily: 200, treat: 400, any: 999 }[survey?.budget_id] || 200;
+  const budgetCap = Number(survey?.budget_amount ?? ({ budget: 110, daily: 200, treat: 400, any: 999 }[survey?.budget_id] || 200));
   const avoidText = [...(survey?.avoid_tags || []), survey?.extra_note || ''].join(' ');
   const banned = new Set([...recentDishes, ...blacklistDishes]);
   const random = (index) => {

@@ -434,6 +434,52 @@ export class WeatherScene {
     floor.rotation.x = -Math.PI / 2;
     floor.position.set(0, -6.5, 1);
     room.add(floor);
+
+    // 地上的暖光燈籠，作為暗室角落的主要室內光源。
+    const lantern = new THREE.Group();
+    lantern.position.set(-3.9, -6.45, 2.8);
+    const lanternFrameMat = new THREE.MeshStandardMaterial({ color: '#4e3927', roughness: 0.65, metalness: 0.18 });
+    const lanternGlassMat = new THREE.MeshBasicMaterial({ color: '#ffbd58', transparent: true, opacity: 0.88 });
+    const lanternBody = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.4, 0.74, 12, 1, true), lanternGlassMat);
+    lanternBody.position.y = 0.48;
+    lantern.add(lanternBody);
+    const lanternTop = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.38, 0.12, 12), lanternFrameMat);
+    lanternTop.position.y = 0.91;
+    lantern.add(lanternTop);
+    const lanternBase = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.34, 0.12, 12), lanternFrameMat);
+    lanternBase.position.y = 0.08;
+    lantern.add(lanternBase);
+    for (let i = 0; i < 8; i++) {
+      const angle = (i / 8) * Math.PI * 2;
+      const rib = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.78, 0.035), lanternFrameMat);
+      rib.position.set(Math.cos(angle) * 0.34, 0.49, Math.sin(angle) * 0.34);
+      lantern.add(rib);
+    }
+    const handle = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.035, 8, 20, Math.PI), lanternFrameMat);
+    handle.position.y = 1.01;
+    handle.rotation.z = Math.PI;
+    lantern.add(handle);
+    const lanternLight = new THREE.PointLight('#ffb347', 3.2, 13, 1.7);
+    lanternLight.position.y = 0.52;
+    lanternLight.castShadow = true;
+    lanternLight.shadow.mapSize.set(512, 512);
+    lantern.add(lanternLight);
+    const lanternGlow = new THREE.Mesh(
+      new THREE.SphereGeometry(0.64, 20, 16),
+      new THREE.MeshBasicMaterial({ color: '#ffb347', transparent: true, opacity: 0.11, depthWrite: false }),
+    );
+    lanternGlow.position.y = 0.5;
+    lantern.add(lanternGlow);
+    scene.add(lantern);
+    this.lanternLight = lanternLight;
+    this.lanternGlow = lanternGlow;
+    const lanternPool = new THREE.Mesh(
+      new THREE.CircleGeometry(2.1, 40),
+      new THREE.MeshBasicMaterial({ color: '#d58b3b', transparent: true, opacity: 0.13, depthWrite: false, blending: THREE.AdditiveBlending }),
+    );
+    lanternPool.rotation.x = -Math.PI / 2;
+    lanternPool.position.set(-3.9, -6.43, 2.8);
+    scene.add(lanternPool);
     // 左側牆窗戶：天空/戶外場景只在窗洞範圍可見。
     const windowFrameMat = new THREE.MeshStandardMaterial({ color: '#9a7048', map: woodTexture, roughness: 0.72 });
     const windowBars = [
@@ -883,6 +929,9 @@ export class WeatherScene {
       dirLight.position.set(-3.3, 7.5, -8.5);
       this.sunbeamMaterial.opacity += ((this.mood === 'sunny' || this.mood === 'hot' ? 0.19 : 0.004) - this.sunbeamMaterial.opacity) * k;
       this.sunPatchMat.opacity += ((this.mood === 'sunny' || this.mood === 'hot' ? 0.2 : 0) - this.sunPatchMat.opacity) * k;
+      const lanternFlicker = 2.9 + Math.sin(elapsed * 5.7) * 0.22 + Math.sin(elapsed * 11.3) * 0.1;
+      this.lanternLight.intensity += (lanternFlicker - this.lanternLight.intensity) * Math.min(1, dt * 5);
+      this.lanternGlow.material.opacity = 0.1 + (Math.sin(elapsed * 5.7) + 1) * 0.025;
       this.indoorRainMat.opacity += ((this.mood === 'rainy' || this.mood === 'storm' ? 0.82 : 0) - this.indoorRainMat.opacity) * k;
       floorMat.color.lerp(tmpColor.set(this.mood === 'sunny' || this.mood === 'hot' ? '#8b7859' : '#444b50'), k * 0.45);
       chairMat.color.lerp(tmpColor.set(this.mood === 'storm' || this.mood === 'rainy' ? '#75583c' : '#936a43'), k);
@@ -1228,6 +1277,18 @@ export class WeatherScene {
         ctx.closePath();
         ctx.fill();
       }
+      // 地板上的小燈籠與暖色光暈。
+      const lx = w * 0.39;
+      const ly = h * 0.86;
+      const lanternAura = ctx.createRadialGradient(lx, ly, 3, lx, ly, w * 0.16);
+      lanternAura.addColorStop(0, 'rgba(255,183,77,0.3)');
+      lanternAura.addColorStop(1, 'rgba(255,164,58,0)');
+      ctx.fillStyle = lanternAura;
+      ctx.fillRect(lx - w * 0.16, ly - w * 0.16, w * 0.32, w * 0.32);
+      ctx.fillStyle = '#513a25';
+      ctx.fillRect(lx - w * 0.022, ly - h * 0.078, w * 0.044, h * 0.089);
+      ctx.fillStyle = '#ffbd58';
+      ctx.fillRect(lx - w * 0.012, ly - h * 0.06, w * 0.024, h * 0.052);
       // 淺色窗框和窗台。
       ctx.strokeStyle = '#9a7048';
       ctx.lineWidth = Math.max(8, w * 0.009);
