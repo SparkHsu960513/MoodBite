@@ -48,7 +48,7 @@ class handler(BaseHTTPRequestHandler):
                 },
             }
             request = Request(
-                "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+                "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
                 data=json.dumps(body).encode(),
                 headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
                 method="POST",
